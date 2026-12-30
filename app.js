@@ -1,5 +1,5 @@
 import { html, render, useState, useEffect, useMemo, useRef } from './vendor/preact-htm.js';
-import { KEYS, NAMES, DEFAULTS, LAUNCH_DIR, judge, judgeDay, compass, windDir, angleOff } from './rules.js';
+import { KEYS, NAMES, DEFAULTS, LAUNCH_DIR, judge, judgeDay, strength, compass, windDir, angleOff } from './rules.js';
 import { load, cached, upcoming, nowInBerlin } from './forecast.js';
 import { WindMap, windAt, windColor, SKY, css } from './windmap.js';
 import { XY } from './terrain.js';
@@ -26,7 +26,7 @@ function savedLimits() {
 }
 const readRoute = () => { const [view = 'week', ...rest] = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); return { view, rest }; };
 
-function Week({ days, verdicts, limits, time, setTime, open, setOpen }) {
+function Week({ days, verdicts, limits, open, setOpen }) {
   const find = (ks, level) => ks.flatMap(k => days.map((d, i) => ({ k, i, d, v: verdicts[k][i] }))).filter(x => x.v.level === level)
     .sort((a, b) => (level === 2 ? a.i - b.i : b.v.length * 10 - b.v.reasons.length - (a.v.length * 10 - a.v.reasons.length)))[0];
   const go = find(['OE', 'KS'], 2), maybe = find(['OE', 'KS'], 1), gh = find(['GH'], 2) || find(['GH'], 1);
@@ -36,26 +36,36 @@ function Week({ days, verdicts, limits, time, setTime, open, setOpen }) {
     <div class="week"><div></div><div class="head">Ölberg<span>Schriesheim</span></div><div class="head">Königstuhl<span>Heidelberg</span></div><div class="head">Ground<span>handling</span></div>
     ${days.map((d, i) => html`<button class="day" data-date=${d.date} aria-expanded=${open === d.date} aria-controls=${`map-${d.date}`} aria-label=${`Wind map for ${long(d.date)}`} onClick=${() => setOpen(open === d.date ? '' : d.date)}>${short(d.date)}<span>${dm(d.date)}</span><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${open === d.date ? 'M3 10.5L8 5.5L13 10.5' : 'M3 5.5L8 10.5L13 5.5'} /></svg></button>${KEYS.map(k => {
       const v = verdicts[k][i], sub = v.level === 2 ? span(v.window) : v.reasons[0];
-      return html`<button class=${`cell l${v.level}`} aria-label=${`${NAMES[k]}, ${long(d.date)}: ${WORDS[v.level]}, ${sub}`} onClick=${() => { location.hash = `#/day/${k}/${d.date}`; }}><b><${Mark} level=${v.level} size=${14} />${WORDS[v.level]}</b><span>${sub}</span></button>`;
-    })}${open === d.date && html`<${DayMap} key=${d.date} day=${d} time=${time} setTime=${setTime} limits=${limits} />`}`)}</div>
+      return html`<button class=${`cell l${v.level}`} aria-label=${`${NAMES[k]}, ${long(d.date)}: ${WORDS[v.level]}, ${sub}`} onClick=${() => { location.hash = `#/day/${k}/${d.date}`; }}><b><${Dial} k=${k} h=${d.spots[k][d.hours.indexOf(v.best)]} L=${limits[k]} size=${36} />${WORDS[v.level]}</b><span>${sub}</span></button>`;
+    })}${open === d.date && html`<${DayMap} key=${d.date} day=${d} best=${Object.fromEntries(KEYS.map(k => [k, verdicts[k][i]]))} limits=${limits} />`}`)}</div>
+    <div class="small">Arrow: wind at the best hour. If its tail sticks out of the ring, the wind is too strong for your limits. Green is the allowed direction, amber is Maybe.</div>
     <div class="small">Tap a date for its wind map, or a verdict for the details. Full daylight hours only. Go needs two good hours in a row. This helps you plan; the decision at launch stays yours.</div>`;
 }
 
-const arc = (c, t) => { const p = a => [64 + 46 * Math.sin(a * Math.PI / 180), 64 - 46 * Math.cos(a * Math.PI / 180)].map(x => x.toFixed(1)).join(' '); return `M64 64L${p(c - t)}A46 46 0 0 1 ${p(c + t)}Z`; };
-function Dial({ k, h, hour, L }) {
-  const dir = windDir(h), launch = k !== 'GH';
-  if (!Number.isFinite(dir)) return null;
-  const off = launch ? angleOff(dir, LAUNCH_DIR[k]) : 0;
-  return html`<div class="dial"><svg width="128" height="128" viewBox="0 0 128 128" role="img" aria-label=${`Wind from ${compass(dir)}, ${dir} degrees`} style="flex:none"><circle cx="64" cy="64" r="46" fill="#fff" stroke="#C3CFD5" />
-    ${launch && html`<path d=${arc(LAUNCH_DIR[k], L.tol + 15)} fill="#FFC845" /><path d=${arc(LAUNCH_DIR[k], L.tol)} fill="#0B7A5B" />`}
-    <g transform=${`rotate(${dir} 64 64)`}><path d="M64 22V70M56 60L64 72L72 60" fill="none" stroke="#14252E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" /></g>
-    <g font-size="13" font-weight="600" text-anchor="middle" fill="#14252E"><text x="64" y="13">N</text><text x="120" y="69">E</text><text x="64" y="125">S</text><text x="8" y="69">W</text></g></svg>
-    <div class="stack"><strong>Wind from ${compass(dir)} at ${hour}:00</strong><div>${!launch ? 'Any side can work. You want it soft and steady.' : off <= L.tol ? 'Straight up the launch.' : off <= L.tol + 15 ? 'Slightly cross. Expect turbulence in the clearing.' : 'Crosswind. Rotor is likely in the launch clearing.'}</div></div></div>`;
+// Wind dial. The ring is the pilot's limit: the arrow flies to the centre, and its tail sticks out past the ring when the wind is too strong.
+// Green is the allowed direction, amber counts as Maybe. The ground handling field takes wind from any side.
+const arc = (c, t) => { const p = a => [20 * Math.sin(a * Math.PI / 180), -20 * Math.cos(a * Math.PI / 180)].map(x => x.toFixed(1)).join(' '); return `M0 0L${p(c - t)}A20 20 0 0 1 ${p(c + t)}Z`; };
+function Dial({ k, h, L, size, label }) {
+  const dir = h ? windDir(h) : null, s = strength(k, h, L), len = s === null ? 0 : Math.max(8, Math.min(1.65, s) * 20);
+  return html`<svg class="dialsvg" width=${size} height=${size} viewBox="-34 -34 68 68" fill="none" role=${label ? 'img' : null} aria-label=${label} aria-hidden=${label ? null : 'true'}>
+    <circle r="20" fill=${k === 'GH' ? '#8FD0B8' : '#fff'} />
+    ${k !== 'GH' && html`<path d=${arc(LAUNCH_DIR[k], L.tol + 15)} fill="#FFD778" /><path d=${arc(LAUNCH_DIR[k], L.tol)} fill="#5DB897" />`}
+    <circle r="20" stroke="#14252E" stroke-width="2" />
+    ${s !== null && Number.isFinite(dir) && html`<path transform=${`rotate(${dir})`} d=${`M0 ${-len}V-1M-6 -8L0 -1L6 -8`} stroke="#14252E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />`}
+  </svg>`;
+}
+function WindNote({ k, h, hour, L }) {
+  const dir = windDir(h), s = strength(k, h, L);
+  if (!Number.isFinite(dir) || s === null) return null;
+  const off = k === 'GH' ? 0 : angleOff(dir, LAUNCH_DIR[k]);
+  return html`<div class="dial"><${Dial} k=${k} h=${h} L=${L} size=${128} label=${`Wind from ${compass(dir)}, ${dir} degrees, ${s > 1 ? 'over' : 'within'} your limits`} />
+    <div class="stack"><strong>Wind from ${compass(dir)} at ${hour}:00</strong><div>${k === 'GH' ? 'Any side can work. You want it soft and steady.' : off <= L.tol ? 'Straight up the launch.' : off <= L.tol + 15 ? 'Slightly cross. Expect turbulence in the clearing.' : 'Crosswind. Rotor is likely in the launch clearing.'}</div><div>${s > 1 ? 'Too strong for your limits.' : 'Strength is within your limits.'}</div></div></div>`;
 }
 
-function Day({ k, days, index, verdicts, limits, time, setTime }) {
+function Day({ k, days, index, verdicts, limits }) {
+  const [chosen, setChosen] = useState(null);
   const d = days[index], v = verdicts[k][index], list = d.spots[k];
-  const pick = d.date === time.date && d.hours.includes(time.hour) ? time.hour : v.window ? v.window[0] : d.hours.find(h => h >= d.from && h >= 12) ?? d.hours.at(-1);
+  const pick = chosen ?? v.best ?? d.hours.at(-1);
   const i = d.hours.indexOf(pick), j = v.all[i];
   const title = v.level ? `${WORDS[v.level]}, ${span(v.window)}` : k === 'GH' ? 'Not a day for it' : 'Do not launch';
   const why = v.level === 2 ? 'Every check passes in this window.' : `${v.level ? 'Borderline' : 'Because of'}: ${v.reasons.slice(0, 3).join(', ').toLowerCase()}.`;
@@ -63,32 +73,26 @@ function Day({ k, days, index, verdicts, limits, time, setTime }) {
   const Arrow = ({ n, label, path }) => html`<button class="icon" aria-label=${label} onClick=${() => move(n)}><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d=${path} /></svg></button>`;
   return html`<div class="row"><a href="#/week" style="font-weight:600;text-decoration:none;padding:12px 16px 12px 0">Back to week</a><div class="row"><${Arrow} n=${-1} label="Previous day" path="M10 3L5 8L10 13" /><${Arrow} n=${1} label="Next day" path="M6 3L11 8L6 13" /></div></div>
     <div class=${`verdict l${v.level}`}><strong>${NAMES[k]}, ${long(d.date)} ${dm(d.date)}</strong><h1 class="big"><${Mark} level=${v.level} size=${24} />${title}</h1><div>${why}</div></div>
-    <div class="hours">${d.hours.map((h, n) => html`<button class=${h < d.from ? 'past' : ''} aria-pressed=${h === pick} aria-label=${`${h}:00, ${WORDS[v.all[n].level]}, wind ${list[n].w}, gusts ${list[n].g}`} onClick=${() => setTime({ date: d.date, hour: h })}>
+    <div class="hours">${d.hours.map((h, n) => html`<button class=${h < d.from ? 'past' : ''} aria-pressed=${h === pick} aria-label=${`${h}:00, ${WORDS[v.all[n].level]}, wind ${list[n].w}, gusts ${list[n].g}`} onClick=${() => setChosen(h)}>
       <b>${h}</b><${Dot} level=${v.all[n].level} /><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2V13M4 9L8 14L12 9" transform=${`rotate(${windDir(list[n]) ?? 0} 8 8)`} fill="none" stroke="#14252E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg><strong>${list[n].w ?? '?'}</strong><span class="soft">${list[n].g ?? '?'}</span></button>`)}</div>
-    <div class="small">Arrow shows where the wind blows to. Bold is wind, grey is gusts, both in km/h.</div>
-    <${Dial} k=${k} h=${list[i]} hour=${pick} L=${limits[k]} />
+    <div class="small">Opens at the best hour. Bold is wind, grey is gusts, both in km/h.</div>
+    <${WindNote} k=${k} h=${list[i]} hour=${pick} L=${limits[k]} />
     <div class="checks">${j.checks.map(c => html`<div><${Dot} level=${c[1]} /><b>${c[0]}</b><span>${c[2]}</span></div>`)}</div>
     <button class="btn" onClick=${() => { location.hash = `#/limits/${k}`; }}>Change my limits</button>`;
 }
 
-const nearest = (d, hour) => d.hours.reduce((a, h) => (Math.abs(h - hour) < Math.abs(a - hour) ? h : a), d.hours[0]);
 
 // Opens under a date in the week. Shows wind, gusts or cloud base for that day.
-function DayMap({ day, time, setTime, limits }) {
-  const hour = nearest(day, time.date === day.date ? time.hour : Math.max(12, day.from)), box = useRef();
-  const [layer, setLayer] = useState('wind'), [level, setLevel] = useState(1), [playing, setPlaying] = useState(false);
+function DayMap({ day, best, limits }) {
+  // Start with the spot that has the best verdict; launches win a tie.
+  const top = KEYS.reduce((a, k) => (best[k].level > best[a].level ? k : a), 'OE'), [focus, setFocus] = useState(top);
+  const hour = best[focus].best ?? day.hours.at(-1), box = useRef();
+  const [layer, setLayer] = useState('wind'), [level, setLevel] = useState(1);
   const i = day.hours.indexOf(hour);
   useEffect(() => {
     // Bring the pressed date to the top so the map is in view.
     box.current.previousElementSibling?.parentElement.querySelector(`[data-date="${day.date}"]`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, []);
-  useEffect(() => {
-    if (!playing) return;
-    const t = setTimeout(() => {
-      setTime({ date: day.date, hour: day.hours[(i + 1) % day.hours.length] });
-    }, 1500);
-    return () => clearTimeout(t);
-  }, [playing, day, hour]);
   const spots = KEYS.map(k => {
     const h = day.spots[k][i], j = judge(k, h, limits[k]), bad = j.checks.find(c => c[1] === j.level), a = windAt(day, i, level, k);
     const tag = layer === 'base' ? (h.base === null ? 'No data' : h.base >= 1500 ? 'No low cloud' : `Cloud at ${h.base} m`) : layer === 'gust' ? `Gusts ${h.g ?? '?'} km/h` : level === 0 ? `${h.w ?? '?'} km/h ${h.d === null ? '' : compass(h.d)}` : `${a.speed} km/h ${compass(a.dir)}`;
@@ -105,7 +109,7 @@ function DayMap({ day, time, setTime, limits }) {
       ${layer === 'wind' && html`<div class="heights">${[['1000 m', 3], ['750 m', 2], ['500 m', 1], ['Ground', 0]].map(([n, l]) => html`<${Pill} on=${level === l} pick=${() => setLevel(l)}>${n}<//>`)}</div>`}
     <//>
     <div class="legend">${legend.map(([t, c]) => html`<div style=${`background:${css(c)};color:${c[0] + c[1] + c[2] < 400 ? '#fff' : '#14252E'}`}>${t}</div>`)}</div>
-    <div class="time"><button class="btn" onClick=${() => setPlaying(!playing)}>${playing ? 'Pause' : 'Play'}</button><input type="range" aria-label="Hour" min="0" max=${day.hours.length - 1} value=${i} onInput=${e => setTime({ date: day.date, hour: day.hours[+e.target.value] })} /><span>${hour}:00</span></div>
+    <div class="stack"><strong>Best hour for</strong><div class="seg">${KEYS.map(k => html`<${Pill} on=${focus === k} pick=${() => setFocus(k)}>${k === 'GH' ? 'Ground' : NAMES[k]}<br />${best[k].best === null ? 'Over' : `${best[k].best}:00`}<//>`)}</div></div>
     <div class="spots">${spots.map(s => html`<div><${Dot} level=${s.level} /><b>${s.k === 'GH' ? 'Ground' : NAMES[s.k]}</b><span>${s.why}</span></div>`)}</div>
     <div class="small">The forecast grid is too coarse to see wind inside the Neckar valley.</div></section>`;
 }
@@ -148,7 +152,7 @@ function Limits({ k, days, verdicts, limits, setLimits, reset }) {
 const TABS = [['week', 'Week'], ['flight', 'Flight day'], ['limits', 'Limits']];
 function App() {
   const [route, setRoute] = useState(readRoute), [data, setData] = useState(cached), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  const [limits, saveLimits] = useState(savedLimits), [time, setTime] = useState({ date: '', hour: 12 }), [clock, setClock] = useState(nowInBerlin), [open, setOpen] = useState('');
+  const [limits, saveLimits] = useState(savedLimits), [clock, setClock] = useState(nowInBerlin), [open, setOpen] = useState('');
   const update = async () => {
     setBusy(true);
     try { setData(await load()); setError(''); } catch { setError(navigator.onLine ? 'The forecast could not be loaded.' : 'You are offline.'); }
@@ -165,14 +169,14 @@ function App() {
   const days = useMemo(() => { try { return data ? upcoming(data, clock) : []; } catch { return []; } }, [data, clock.date, clock.hour]);
   const verdicts = useMemo(() => Object.fromEntries(KEYS.map(k => [k, days.map(d => judgeDay(k, d.spots[k], d.hours, limits[k], d.from))])), [days, limits]);
   const age = data ? (Date.now() - data.fetched) / HOUR : 0, stamp = data && new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(data.fetched);
-  const { view, rest } = route, common = { days, verdicts, limits, setLimits, setTime };
+  const { view, rest } = route, common = { days, verdicts, limits, setLimits };
   let screen;
   if (view === 'flight') screen = html`<${Flight} />`;
   else if (!days.length) screen = html`<h1>${busy ? 'Loading the forecast' : 'No forecast yet'}</h1><div>${busy ? 'This takes a few seconds.' : error || 'Try again when you are online.'}</div>${!busy && html`<button class="btn" onClick=${update}>Try again</button>`}`;
   else {
     if (view === 'limits') screen = html`<${Limits} ...${common} k=${KEYS.includes(rest[0]) ? rest[0] : 'OE'} reset=${k => setLimits(k, copy(DEFAULTS[k]))} />`;
-    else if (view === 'day' && KEYS.includes(rest[0])) screen = html`<${Day} ...${common} k=${rest[0]} index=${Math.max(0, days.findIndex(d => d.date === rest[1]))} time=${time} />`;
-    else screen = html`<${Week} ...${common} time=${time} open=${open} setOpen=${setOpen} />`;
+    else if (view === 'day' && KEYS.includes(rest[0])) screen = html`<${Day} key=${rest.join()} ...${common} k=${rest[0]} index=${Math.max(0, days.findIndex(d => d.date === rest[1]))} />`;
+    else screen = html`<${Week} ...${common} open=${open} setOpen=${setOpen} />`;
   }
   const tab = view === 'day' ? 'week' : TABS.some(t => t[0] === view) ? view : 'week';
   return html`<main>${screen}

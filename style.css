@@ -29,7 +29,8 @@ nav a[aria-current]{color:var(--ink);box-shadow:inset 0 3px var(--ink)}
 .week .day{display:flex;flex-direction:column;justify-content:center;font-weight:700;scroll-margin-top:12px}.week .day svg{margin-top:2px}
 .daymap{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;padding:6px 0 14px}
 .cell{border-radius:8px;min-height:60px;padding:8px 10px;font-size:13px;min-width:0}
-.cell b{display:flex;align-items:center;gap:6px;font-size:16px}
+.cell b{display:flex;align-items:center;gap:4px;font-size:15px}.cell{padding:5px 6px 7px}.cell>span{padding-left:4px}
+.dialsvg{flex:none;overflow:visible}.cell .dialsvg{margin-left:-2px}
 .cell span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .icon{width:44px;height:44px;display:grid;place-items:center}
@@ -51,8 +52,6 @@ nav a[aria-current]{color:var(--ink);box-shadow:inset 0 3px var(--ink)}
 .chip{position:absolute;background:#fff;border-radius:6px;padding:3px 7px;font-size:13px;line-height:1.2;white-space:nowrap}
 .heights{position:absolute;right:6px;top:6px;width:66px;display:flex;flex-direction:column;gap:3px;font-size:14px}
 .legend{display:flex;font-size:12px;font-weight:600;text-align:center}.legend div{flex:1 1 0;padding:4px 2px}
-.time{display:grid;grid-template-columns:78px minmax(0,1fr) 48px;gap:10px;align-items:center;font-weight:700;font-size:17px}
-.time .btn{font-size:15px;padding:0}
 input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--go)}
 input[type=checkbox]{width:22px;height:22px;margin:0;accent-color:var(--go)}
 .spots>div{display:grid;grid-template-columns:24px 78px minmax(0,1fr);gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line);font-size:14px}
@@ -64,4 +63,4 @@ input[type=checkbox]{width:22px;height:22px;margin:0;accent-color:var(--go)}
 .dark{background:var(--ink);color:#fff;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .dark .btn{border-color:#fff;color:#fff;display:grid;place-items:center;text-decoration:none}
 .cell svg,.dot svg{flex:none}
-@media (max-width:359px){.week{gap:4px;grid-template-columns:42px repeat(3,minmax(0,1fr))}.cell{padding:8px 6px;font-size:12px}.cell b{gap:4px;font-size:15px}}
+@media (max-width:359px){.week{gap:4px;grid-template-columns:42px repeat(3,minmax(0,1fr))}.cell{padding:5px 3px 7px;font-size:12px}.cell b{gap:1px;font-size:14px}.cell .dialsvg{width:30px;height:30px}}

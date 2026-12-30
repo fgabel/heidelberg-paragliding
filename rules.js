@@ -104,6 +104,20 @@ export function judge(key, h, L) {
   return { level: Math.min(...c.map(x => x[1])), checks: c };
 }
 
+// How strong the wind is against the pilot's limits. Above 1 means at least one limit is exceeded.
+export function strength(key, h, L) {
+  const parts = [[h?.w, L.wind], [h?.g, L.gust], ...(key === 'GH' ? [] : [[h?.aw, L.aloft]])];
+  return parts.every(([v]) => Number.isFinite(v)) ? Math.max(...parts.map(([v, limit]) => v / limit)) : null;
+}
+
+// The most suitable hour: best verdict, then most checks passed, then the lightest wind for the limits.
+function bestHour(key, list, all, hours, L, from, to) {
+  const c = hours.map((hour, i) => ({ hour, i })).filter(x => x.hour >= from && x.hour < to).map(x => ({ ...x, level: all[x.i].level,
+    share: all[x.i].checks.reduce((n, k) => n + k[1], 0), strong: strength(key, list[x.i], L) ?? Infinity }));
+  c.sort((a, b) => b.level - a.level || b.share - a.share || (a.strong === b.strong ? 0 : a.strong - b.strong) || Math.abs(a.hour - 12) - Math.abs(b.hour - 12));
+  return c.length ? c[0].hour : null;
+}
+
 // Longest run of at least two consecutive hours at or above a level.
 function longestRun(judged, hours, level) {
   let best = null, start = -1;
@@ -126,14 +140,15 @@ function reasons(judged, level) {
 export function judgeDay(key, list, hours, L, from = 0) {
   const all = list.map(h => judge(key, h, L));
   const skip = hours.filter(h => h < from).length, judged = all.slice(skip), hrs = hours.slice(skip);
-  if (!judged.length) return { level: 0, window: null, all, reasons: ['Over'], length: 0 };
+  if (!judged.length) return { level: 0, window: null, all, reasons: ['Over'], length: 0, best: null };
   for (const level of [2, 1]) {
     const run = longestRun(judged, hrs, level);
     if (run) {
-      return { level, window: [hrs[run[0]], hrs[run[1] - 1] + 1], all, length: run[1] - run[0],
+      const window = [hrs[run[0]], hrs[run[1] - 1] + 1];
+      return { level, window, all, length: run[1] - run[0], best: bestHour(key, list, all, hours, L, ...window),
         reasons: level === 2 ? [] : reasons(judged.slice(...run), 1) };
     }
   }
   const why = reasons(judged, 0);
-  return { level: 0, window: null, all, length: 0, reasons: why.length ? why : ['Too short'] };
+  return { level: 0, window: null, all, length: 0, best: bestHour(key, list, all, hours, L, from, 24), reasons: why.length ? why : ['Too short'] };
 }

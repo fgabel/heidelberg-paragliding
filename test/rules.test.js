@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judge, judgeDay, DEFAULTS, flyRoute, reachLevel, compass, angleOff } from '../rules.js';
+import { judge, judgeDay, strength, DEFAULTS, flyRoute, reachLevel, compass, angleOff } from '../rules.js';
 import { process, cloudBase, upcoming, nowInBerlin } from '../forecast.js';
 
 const good = { w: 10, d: 268, g: 15, r: 0, aw: 15, ad: 268, base: 2000, lcl: 1200, low: 0, sun: 100, lw: 5, ld: 260, lg: 10, storm: false, drain: false };
@@ -39,6 +39,18 @@ test('a Go day needs two good hours in a row, and past hours do not count', () =
   const d = judgeDay('OE', [bad, good, good, bad], H, L); assert.equal(d.level, 2); assert.deepEqual(d.window, [10, 12]);
   assert.equal(judgeDay('OE', [bad, good, good, bad], H, L, 11).level, 0);
   assert.deepEqual(judgeDay('OE', [good, good], [9, 10], L, 12).reasons, ['Over']);
+});
+test('best hour is the calmest hour with the best verdict, inside the window', () => {
+  const bad = { ...good, r: 1 }, H = [9, 10, 11, 12], L = DEFAULTS.OE, day = (l, from) => judgeDay('OE', l, H, L, from);
+  assert.equal(day([{ ...good, g: 20 }, { ...good, g: 12, aw: 12 }, good, bad]).best, 10);
+  assert.equal(day([good, bad, { ...good, g: 24 }, { ...good, g: 23 }]).best, 12);
+  assert.equal(day([bad, bad, bad, { ...bad, g: 60 }]).best, 11);
+  assert.equal(day([good, good, good, good], 13).best, null); assert.equal(day([bad, bad, bad, bad], 12).best, 12);
+});
+test('arrow passes the ring exactly when a wind limit is exceeded', () => {
+  const L = DEFAULTS.OE;
+  assert.equal(strength('OE', { ...good, g: 25 }, L), 1); assert.ok(strength('OE', { ...good, g: 26 }, L) > 1); assert.ok(strength('OE', { ...good, aw: 26 }, L) > 1);
+  assert.ok(strength('GH', { ...soft, aw: 80 }, DEFAULTS.GH) < 1); assert.equal(strength('OE', { ...good, g: null }, L), null); assert.equal(strength('OE', undefined, L), null);
 });
 test('angles', () => { assert.equal(compass(359), 'N'); assert.equal(angleOff(350, 10), 20); });
 
