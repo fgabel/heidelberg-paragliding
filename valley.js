@@ -5,7 +5,7 @@ import { deg, wear, skyWord, tempTitle, windTitle, windTurn, rainTitle, outside,
 
 const INK = '#16303A', RED = '#A33B26', BLUE = '#2F6173', SOFT = '#4B626B';
 const r0 = v => (Number.isFinite(v) ? deg(v) : '–'), ok = Number.isFinite;
-const fmt = (date, o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...o }).format(new Date(`${date}T12:00Z`));
+export const fmt = (date, o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...o }).format(new Date(`${date}T12:00Z`));
 const wd = d => fmt(d, { weekday: 'short' }), hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const span = m => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 
@@ -50,7 +50,7 @@ function Scene({ v }) {
 const BAR = 30, DAYS = [['#16303A', '#fff'], ['#4C6C77', '#fff'], ['#C3D2D6', '#16303A']];
 const line = p => p.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
 const smooth = p => p.map(([x, y], i) => { if (!i) return `M${x.toFixed(1)} ${y.toFixed(1)}`; const [a, b] = p[i - 1], m = ((a + x) / 2).toFixed(1); return `C${m} ${b.toFixed(1)} ${m} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`; }).join('');
-const Txt = ({ x, y, size = 13, fill = SOFT, a = 'middle', w = 400, children }) => html`<text x=${x} y=${y} font-size=${size} font-weight=${w} fill=${fill} text-anchor=${a}>${children}</text>`;
+export const Txt = ({ x, y, size = 13, fill = SOFT, a = 'middle', w = 400, children }) => html`<text x=${x} y=${y} font-size=${size} font-weight=${w} fill=${fill} text-anchor=${a}>${children}</text>`;
 function Chart({ v, W, height, label, children }) {
   const n = v.time.length - 1, X = i => (i / n) * W, hour = i => +v.time[i].slice(11, 13), H = height - 24;
   const night = v.time.map((t, i) => { const d = v.days.find(q => q.date === t.slice(0, 10)), m = +t.slice(11, 13) * 60; return d ? m < +d.rise.slice(11, 13) * 60 + +d.rise.slice(14, 16) || m >= +d.set.slice(11, 13) * 60 + +d.set.slice(14, 16) : false; });
@@ -134,7 +134,7 @@ function goodFacts(v) {
   return out;
 }
 
-function useWidth() {
+export function useWidth() {
   const size = () => Math.min(document.documentElement.clientWidth, 480), [w, setW] = useState(size);
   useEffect(() => { const f = () => setW(size()); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
   return w;

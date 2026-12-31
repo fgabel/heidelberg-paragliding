@@ -5,6 +5,8 @@ import { WindMap, windAt, windColor, SKY, css } from './windmap.js';
 import { XY } from './terrain.js';
 import { loadWeather, cachedWeather, view as weatherView } from './weather.js';
 import { Valley } from './valley.js';
+import { rideView } from './ride.js';
+import { Cycling } from './cycling.js';
 
 const WORDS = ['No', 'Maybe', 'Go'];
 const ICONS = ['M4 4L12 12M12 4L4 12', 'M2 9C4 5 6 5 8 8C10 11 12 11 14 7', 'M3 8.5L6.5 12L13 4.5'];
@@ -183,11 +185,13 @@ function App() {
   const days = useMemo(() => { try { return data ? upcoming(data, clock) : []; } catch { return []; } }, [data, clock.date, clock.hour]);
   const verdicts = useMemo(() => Object.fromEntries(KEYS.map(k => [k, days.map(d => judgeDay(k, d.spots[k], d.hours, limits[k], d.from))])), [days, limits]);
   const now = useMemo(() => { try { return weatherView(weather, clock); } catch { return null; } }, [weather, clock]);
+  const ride = useMemo(() => { try { return rideView(weather, clock); } catch { return null; } }, [weather, clock]);
   const { view, rest } = route, common = { days, verdicts, limits, setLimits }, flying = view === 'day' || FLYING.some(t => t[0] === view);
   const from = (flying ? data : weather)?.fetched, age = from ? (Date.now() - from) / HOUR : 0, stamp = from && new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(from);
   const notice = html`<div class=${`notice ${age > 6 ? 'warn' : ''}`} role="status"><span>${error && `${error} `}${age > 6 ? 'Old forecast, from' : 'Forecast from'} ${stamp}</span><button style="font-weight:600;min-height:44px;text-decoration:underline" disabled=${busy} onClick=${update}>${busy ? 'Updating' : 'Update'}</button></div>`;
   const empty = html`<h1>${busy ? 'Loading the forecast' : 'No forecast yet'}</h1><div>${busy ? 'This takes a few seconds.' : error || 'Try again when you are online.'}</div>${!busy && html`<button class="btn" onClick=${update}>Try again</button>`}`;
-  const nav = html`<nav aria-label="Pages"><div><a href="#/weather" aria-current=${flying ? null : 'page'}>Weather</a><a href="#/week" aria-current=${flying ? 'page' : null}>Paragliding</a></div></nav>`;
+  const nav = html`<nav aria-label="Pages"><div><a href="#/weather" aria-current=${flying || view === 'cycling' ? null : 'page'}>Weather</a><a href="#/week" aria-current=${flying ? 'page' : null}>Paragliding</a><a href="#/cycling" aria-current=${view === 'cycling' ? 'page' : null}>Cycling</a></div></nav>`;
+  if (view === 'cycling') return html`${ride ? html`<${Cycling} v=${ride}>${notice}<//>` : html`<main>${empty}</main>`}${nav}`;
   if (!flying) return html`${now ? html`<${Valley} v=${now}>${notice}<//>` : html`<main>${empty}</main>`}${nav}`;
   let screen;
   if (view === 'flight') screen = html`<${Flight} />`;
