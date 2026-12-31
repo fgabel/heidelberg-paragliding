@@ -67,5 +67,5 @@ test('forecast processing', () => {
   assert.equal(p({ wind_gusts_10m: Array(48).fill(null) }).days[0].spots.OE[0].g, null);
   const h = fake({ cloud_cover_950hPa: Array(48).fill(100) }).hourly; assert.equal(cloudBase(h, 0), 440);
   assert.equal(upcoming(p(), { date: '2026-07-01', hour: 21 }).length, 1); assert.equal(upcoming(p(), { date: '2026-07-01', hour: 12 })[0].from, 13);
-  assert.deepEqual(nowInBerlin(Date.UTC(2026, 6, 1, 22, 30)), { date: '2026-07-02', hour: 0 });
+  assert.deepEqual(nowInBerlin(Date.UTC(2026, 6, 1, 22, 30)), { date: '2026-07-02', hour: 0, minute: 30 });
 });

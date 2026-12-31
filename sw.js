@@ -1,6 +1,7 @@
 // Keeps the app itself available offline. Forecasts are saved separately by forecast.js.
-const CACHE = 'app-v4';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'rules.js', 'forecast.js', 'terrain.js', 'windmap.js', 'vendor/preact-htm.js', 'manifest.webmanifest',
+const CACHE = 'app-v5';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'rules.js', 'forecast.js', 'terrain.js', 'windmap.js', 'weather.js', 'valley.js', 'usual.js', 'vendor/preact-htm.js', 'manifest.webmanifest',
+  'fonts/figtree-latin-400-normal.woff2', 'fonts/figtree-latin-600-normal.woff2', 'fonts/figtree-latin-700-normal.woff2',
   'fonts/barlow-latin-400-normal.woff2', 'fonts/barlow-latin-600-normal.woff2', 'fonts/barlow-latin-700-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

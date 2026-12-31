@@ -3,6 +3,8 @@ import { KEYS, NAMES, DEFAULTS, LAUNCH_DIR, judge, judgeDay, strength, compass, 
 import { load, cached, upcoming, nowInBerlin } from './forecast.js';
 import { WindMap, windAt, windColor, SKY, css } from './windmap.js';
 import { XY } from './terrain.js';
+import { loadWeather, cachedWeather, view as weatherView } from './weather.js';
+import { Valley } from './valley.js';
 
 const WORDS = ['No', 'Maybe', 'Go'];
 const ICONS = ['M4 4L12 12M12 4L4 12', 'M2 9C4 5 6 5 8 8C10 11 12 11 14 7', 'M3 8.5L6.5 12L13 4.5'];
@@ -24,7 +26,7 @@ function savedLimits() {
   for (const k of KEYS) for (const f in L[k]) if (Number.isFinite(s?.[k]?.[f])) L[k][f] = s[k][f];
   return L;
 }
-const readRoute = () => { const [view = 'week', ...rest] = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); return { view, rest }; };
+const readRoute = () => { const [view = 'weather', ...rest] = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); return { view, rest }; };
 
 function Week({ days, verdicts, limits, open, setOpen }) {
   const find = (ks, level) => ks.flatMap(k => days.map((d, i) => ({ k, i, d, v: verdicts[k][i] }))).filter(x => x.v.level === level)
@@ -156,39 +158,47 @@ function Limits({ k, days, verdicts, limits, setLimits, reset }) {
     <div class="small">Forecast: Open-Meteo (CC BY 4.0), DWD ICON model. River: © OpenStreetMap contributors. Terrain: Mapzen terrain tiles.</div>`;
 }
 
-const TABS = [['week', 'Week'], ['flight', 'Flight day'], ['limits', 'Limits']];
+// Screens inside the Paragliding tab.
+const FLYING = [['week', 'Week'], ['flight', 'Flight day'], ['limits', 'Limits']];
 function App() {
-  const [route, setRoute] = useState(readRoute), [data, setData] = useState(cached), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [route, setRoute] = useState(readRoute), [data, setData] = useState(cached), [weather, setWeather] = useState(cachedWeather), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [limits, saveLimits] = useState(savedLimits), [clock, setClock] = useState(nowInBerlin), [open, setOpen] = useState('');
   const update = async () => {
     setBusy(true);
-    try { setData(await load()); setError(''); } catch { setError(navigator.onLine ? 'The forecast could not be loaded.' : 'You are offline.'); }
+    // The two forecasts load side by side; one failing does not hold back the other.
+    const [fly, sky] = await Promise.allSettled([load(), loadWeather()]);
+    if (fly.value) setData(fly.value); if (sky.value) setWeather(sky.value);
+    setError(fly.value && sky.value ? '' : navigator.onLine ? 'The forecast could not be loaded.' : 'You are offline.');
+    setClock(nowInBerlin());
     setBusy(false);
   };
   useEffect(() => {
     const go = () => { setRoute(readRoute()); scrollTo(0, 0); };
-    const wake = () => { if (document.hidden) return; setClock(nowInBerlin()); if (Date.now() - (cached()?.fetched ?? 0) > HOUR) update(); };
+    const wake = () => { if (document.hidden) return; setClock(nowInBerlin()); if (Date.now() - Math.min(cached()?.fetched ?? 0, cachedWeather()?.fetched ?? 0) > HOUR) update(); };
     addEventListener('hashchange', go); addEventListener('online', wake); document.addEventListener('visibilitychange', wake);
-    const t = setInterval(wake, 10 * 60e3); wake();
-    return () => { removeEventListener('hashchange', go); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); clearInterval(t); };
+    const t = setInterval(wake, 10 * 60e3), tick = setInterval(() => { if (!document.hidden) setClock(nowInBerlin()); }, 60e3); wake();
+    return () => { removeEventListener('hashchange', go); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); clearInterval(t); clearInterval(tick); };
   }, []);
   const setLimits = (k, o) => saveLimits(old => { const n = { ...old, [k]: { ...old[k], ...o } }; store.write('limits-v1', n); return n; });
   const days = useMemo(() => { try { return data ? upcoming(data, clock) : []; } catch { return []; } }, [data, clock.date, clock.hour]);
   const verdicts = useMemo(() => Object.fromEntries(KEYS.map(k => [k, days.map(d => judgeDay(k, d.spots[k], d.hours, limits[k], d.from))])), [days, limits]);
-  const age = data ? (Date.now() - data.fetched) / HOUR : 0, stamp = data && new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(data.fetched);
-  const { view, rest } = route, common = { days, verdicts, limits, setLimits };
+  const now = useMemo(() => { try { return weatherView(weather, clock); } catch { return null; } }, [weather, clock]);
+  const { view, rest } = route, common = { days, verdicts, limits, setLimits }, flying = view === 'day' || FLYING.some(t => t[0] === view);
+  const from = (flying ? data : weather)?.fetched, age = from ? (Date.now() - from) / HOUR : 0, stamp = from && new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(from);
+  const notice = html`<div class=${`notice ${age > 6 ? 'warn' : ''}`} role="status"><span>${error && `${error} `}${age > 6 ? 'Old forecast, from' : 'Forecast from'} ${stamp}</span><button style="font-weight:600;min-height:44px;text-decoration:underline" disabled=${busy} onClick=${update}>${busy ? 'Updating' : 'Update'}</button></div>`;
+  const empty = html`<h1>${busy ? 'Loading the forecast' : 'No forecast yet'}</h1><div>${busy ? 'This takes a few seconds.' : error || 'Try again when you are online.'}</div>${!busy && html`<button class="btn" onClick=${update}>Try again</button>`}`;
+  const nav = html`<nav aria-label="Pages"><div><a href="#/weather" aria-current=${flying ? null : 'page'}>Weather</a><a href="#/week" aria-current=${flying ? 'page' : null}>Paragliding</a></div></nav>`;
+  if (!flying) return html`${now ? html`<${Valley} v=${now}>${notice}<//>` : html`<main>${empty}</main>`}${nav}`;
   let screen;
   if (view === 'flight') screen = html`<${Flight} />`;
-  else if (!days.length) screen = html`<h1>${busy ? 'Loading the forecast' : 'No forecast yet'}</h1><div>${busy ? 'This takes a few seconds.' : error || 'Try again when you are online.'}</div>${!busy && html`<button class="btn" onClick=${update}>Try again</button>`}`;
+  else if (!days.length) screen = empty;
   else {
     if (view === 'limits') screen = html`<${Limits} ...${common} k=${KEYS.includes(rest[0]) ? rest[0] : 'OE'} reset=${k => setLimits(k, copy(DEFAULTS[k]))} />`;
     else if (view === 'day' && KEYS.includes(rest[0])) screen = html`<${Day} key=${rest.join()} ...${common} k=${rest[0]} index=${Math.max(0, days.findIndex(d => d.date === rest[1]))} />`;
     else screen = html`<${Week} ...${common} open=${open} setOpen=${setOpen} />`;
   }
-  const tab = view === 'day' ? 'week' : TABS.some(t => t[0] === view) ? view : 'week';
-  return html`<main>${screen}
-    ${days.length > 0 && view !== 'flight' && html`<div class=${`notice ${age > 6 ? 'warn' : ''}`} role="status"><span>${error && `${error} `}${age > 6 ? 'Old forecast, from' : 'Forecast from'} ${stamp}</span><button style="font-weight:600;min-height:44px;text-decoration:underline" disabled=${busy} onClick=${update}>${busy ? 'Updating' : 'Update'}</button></div>`}
-    </main><nav aria-label="Screens"><div>${TABS.map(([v, n]) => html`<a href=${`#/${v}`} aria-current=${tab === v ? 'page' : null}>${n}</a>`)}</div></nav>`;
+  return html`<main>${view !== 'day' && html`<div class="seg" role="navigation" aria-label="Paragliding">${FLYING.map(([v, n]) => html`<a class="pill" href=${`#/${v}`} aria-current=${view === v ? 'page' : null}>${n}</a>`)}</div>`}
+    ${screen}${days.length > 0 && view !== 'flight' && notice}</main>${nav}`;
 }
 document.getElementById('app').textContent = '';
 render(html`<${App} />`, document.getElementById('app'));

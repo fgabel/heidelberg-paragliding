@@ -1,2 +1,2 @@
-{"name":"Heidelberg paragliding","short_name":"HD Flying","start_url":"./","scope":"./","display":"standalone","background_color":"#F4F7F8","theme_color":"#F4F7F8",
+{"name":"Heidelberg weather","short_name":"HD Weather","start_url":"./","scope":"./","display":"standalone","background_color":"#F4F7F8","theme_color":"#F4F7F8",
 "icons":[{"src":"icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
