@@ -46,7 +46,8 @@ function Scene({ v }) {
   </svg>`;
 }
 
-// ---- charts: all share one 48 hour axis ----
+// ---- charts: all share one 48 hour axis, with a bar naming each day and a line at midnight ----
+const BAR = 30, DAYS = [['#16303A', '#fff'], ['#4C6C77', '#fff'], ['#C3D2D6', '#16303A']];
 const line = p => p.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
 const smooth = p => p.map(([x, y], i) => { if (!i) return `M${x.toFixed(1)} ${y.toFixed(1)}`; const [a, b] = p[i - 1], m = ((a + x) / 2).toFixed(1); return `C${m} ${b.toFixed(1)} ${m} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`; }).join('');
 const Txt = ({ x, y, size = 13, fill = SOFT, a = 'middle', w = 400, children }) => html`<text x=${x} y=${y} font-size=${size} font-weight=${w} fill=${fill} text-anchor=${a}>${children}</text>`;
@@ -54,11 +55,21 @@ function Chart({ v, W, height, label, children }) {
   const n = v.time.length - 1, X = i => (i / n) * W, hour = i => +v.time[i].slice(11, 13), H = height - 24;
   const night = v.time.map((t, i) => { const d = v.days.find(q => q.date === t.slice(0, 10)), m = +t.slice(11, 13) * 60; return d ? m < +d.rise.slice(11, 13) * 60 + +d.rise.slice(14, 16) || m >= +d.set.slice(11, 13) * 60 + +d.set.slice(14, 16) : false; });
   const runs = []; night.forEach((x, i) => { if (!x) return; const l = runs.at(-1); if (l && l[1] === i) l[1] = i + 1; else runs.push([i, i + 1]); });
-  return html`<svg width=${W} height=${height} viewBox=${`0 0 ${W} ${height}`} role="img" aria-label=${label} style="display:block;overflow:visible">
+  const starts = [0, ...v.time.map((t, i) => (i && i < n && hour(i) === 0 ? i : 0)).filter(Boolean)];
+  const days = starts.map((p, k) => { const x = X(p) + (k ? 1.5 : 0), w = X(starts[k + 1] ?? n) - (starts[k + 1] ? 1.5 : 0) - x, date = v.time[p].slice(0, 10);
+    return { p, x, w, name: k === 0 ? (w >= 48 ? 'Today' : '') : w >= 84 ? fmt(date, { weekday: 'long' }) : w >= 36 ? wd(date) : '' }; });
+  // Nearest place for a centred label of this half width that is inside the chart and off the midnight lines.
+  const clear = (x, half) => {
+    const lines = starts.slice(1).map(X), at = Math.min(Math.max(x, half), W - half), free = q => q >= half && q <= W - half && lines.every(m => Math.abs(q - m) >= half + 4);
+    return [at, ...lines.flatMap(m => [m - half - 4.5, m + half + 4.5])].filter(free).sort((p, q) => Math.abs(p - at) - Math.abs(q - at))[0] ?? at;
+  };
+  return html`<svg width=${W} height=${height + BAR} viewBox=${`0 ${-BAR} ${W} ${height + BAR}`} role="img" aria-label=${label} style="display:block;overflow:visible">
     ${runs.map(([p, q]) => html`<rect x=${X(p)} y="0" width=${Math.max(0, X(Math.min(q, n)) - X(p))} height=${H} fill="#16303A" opacity=".06" />`)}
-    ${children(X, H)}
-    ${v.time.map((t, i) => (i === 0 ? html`<${Txt} x="0" y=${height - 4} a="start" w="600">Now<//>` : hour(i) % 6 || i < 6 || i > n - 1 ? null
-      : html`<${Txt} x=${X(i)} y=${height - 4} a=${X(i) > W - 14 ? 'end' : 'middle'} fill=${hour(i) ? SOFT : INK} w=${hour(i) ? 400 : 700}>${hour(i) ? String(hour(i)).padStart(2, '0') : wd(t.slice(0, 10))}<//>`))}
+    ${days.map((d, k) => html`<rect x=${d.x} y=${-BAR} width=${Math.max(0, d.w)} height="22" rx="4" fill=${DAYS[Math.min(k, 2)][0]} />${d.name && html`<${Txt} x=${d.x + d.w / 2} y=${-BAR + 16} size="14" w="700" fill=${DAYS[Math.min(k, 2)][1]}>${d.name}<//>`}`)}
+    ${days.slice(1).map(d => html`<path d=${`M${X(d.p)} ${-BAR}V${H}`} stroke=${INK} stroke-width="1.8" />`)}
+    ${children(X, H, clear)}
+    ${v.time.map((t, i) => (i === 0 ? html`<${Txt} x="0" y=${height - 4} a="start" w="600">Now<//>` : hour(i) % 6 || X(i) < 46 || i > n - 1 ? null
+      : html`<${Txt} x=${X(i)} y=${height - 4} a=${X(i) > W - 14 ? 'end' : 'middle'} fill=${hour(i) ? SOFT : INK} w=${hour(i) ? 400 : 600}>${String(hour(i)).padStart(2, '0')}<//>`))}
   </svg>`;
 }
 const pts = (list, X, y) => list.map((q, i) => [X(i), ok(q) ? y(q) : null]).filter(p => p[1] !== null);
@@ -66,25 +77,25 @@ function Temp({ v, W }) {
   const all = [...v.h.t, ...v.h.f].filter(ok), lo = Math.min(...all), hi = Math.max(...all), y = t => 118 - ((t - lo) / Math.max(6, hi - lo)) * 88, T = v.h.t, n = T.length - 1;
   // Label the start, the lowest and highest points and the end, unless they would sit on top of each other.
   const marks = [0]; for (const i of [T.indexOf(Math.min(...T.filter(ok))), T.indexOf(Math.max(...T.filter(ok))), n, 12, 24, 36]) if (marks.length < 6 && marks.every(m => Math.abs(m - i) >= 7)) marks.push(i);
-  return html`<${Chart} v=${v} W=${W} height=${172} label="Temperature and feels-like temperature for the next 48 hours">${X => { const t = pts(T, X, y), f = pts(v.h.f, X, y); return html`
+  return html`<${Chart} v=${v} W=${W} height=${172} label="Temperature and feels-like temperature for the next 48 hours">${(X, H, clear) => { const t = pts(T, X, y), f = pts(v.h.f, X, y); return html`
     <path d=${`${smooth(t)}${line([...f].reverse()).replace('M', 'L')}Z`} fill="#E7C7B8" />
     ${lo < 0 && hi > 0 && html`<path d=${`M0 ${y(0)}H${W}`} stroke=${INK} stroke-dasharray="2 5" opacity=".6" />`}
     <path d=${smooth(t)} fill="none" stroke=${RED} stroke-width="4" stroke-linecap="round" /><path d=${smooth(f)} fill="none" stroke=${BLUE} stroke-width="2.5" stroke-dasharray="1 6" stroke-linecap="round" />
-    ${marks.map(i => { const a = i === 0 ? 'start' : i === n ? 'end' : 'middle'; return html`<${Txt} x=${X(i)} y=${y(T[i]) - 11} size="16" fill=${RED} w="700" a=${a}>${r0(T[i])}°<//>${T[i] - v.h.f[i] >= 1.5 && html`<${Txt} x=${X(i)} y=${y(v.h.f[i]) + 21} size="14" fill=${BLUE} w="600" a=${a}>${r0(v.h.f[i])}°<//>`}`; })}`; }}<//>`;
+    ${marks.map(i => { const x = clear(X(i), 12); return html`<${Txt} x=${x} y=${y(T[i]) - 11} size="16" fill=${RED} w="700">${r0(T[i])}°<//>${T[i] - v.h.f[i] >= 1.5 && html`<${Txt} x=${x} y=${y(v.h.f[i]) + 21} size="14" fill=${BLUE} w="600">${r0(v.h.f[i])}°<//>`}`; })}`; }}<//>`;
 }
 function Wind({ v, W }) {
   const { w, g, d } = v.h, max = Math.max(60, ...g.filter(ok)), y = q => 126 - (q / max) * 100, pk = g.indexOf(Math.max(...g.filter(ok)));
-  return html`<${Chart} v=${v} W=${W} height=${150} label="Wind direction arrows, wind speed and gusts for the next 48 hours">${X => html`
+  return html`<${Chart} v=${v} W=${W} height=${150} label="Wind direction arrows, wind speed and gusts for the next 48 hours">${(X, H, clear) => html`
     <path d=${`${smooth(pts(g, X, y))}L${W} 126L0 126Z`} fill="#BFD2D6" /><path d=${smooth(pts(w, X, y))} fill="none" stroke=${BLUE} stroke-width="2.5" />
     ${d.map((q, i) => (i % 3 || !ok(q) || !ok(w[i]) ? null : html`<path transform=${`translate(${Math.min(Math.max(X(i), 9), W - 9)} ${y(w[i]) - 17}) rotate(${q + 180})`} d="M0 9V-9M-5 -3L0 -9L5 -3" fill="none" stroke=${INK} stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />`))}
-    <${Txt} x=${Math.min(Math.max(X(pk), 30), W - 30)} y=${y(g[pk]) - 7} size="14" fill=${INK} w="700">${r0(g[pk])} km/h<//>`}<//>`;
+    <${Txt} x=${clear(X(pk), 29)} y=${y(g[pk]) - 7} size="14" fill=${INK} w="700">${r0(g[pk])} km/h<//>`}<//>`;
 }
 function Rain({ v, W }) {
   const R = v.h.r.map((q, i) => (i ? q : null)), m = Math.max(...R.filter(ok), 0), pk = R.indexOf(m), y = q => (q / Math.max(m, 2)) * 74;
-  return html`<${Chart} v=${v} W=${W} height=${122} label="Rain per hour for the next 48 hours">${(X, H) => { const b = X(1); return html`
+  return html`<${Chart} v=${v} W=${W} height=${122} label="Rain per hour for the next 48 hours">${(X, H, clear) => { const b = X(1); return html`
     <path d=${`M0 ${H}H${W}`} stroke="#B5C8CC" stroke-width="2" />
     ${R.map((q, i) => (q >= 0.1 ? html`<rect x=${X(i) - b + 0.8} y=${H - Math.max(y(q), 3)} width=${b - 1.6} height=${Math.max(y(q), 3)} rx="1.5" fill=${q >= 0.3 ? BLUE : '#7FA3AE'} />` : null))}
-    ${m >= 0.3 && html`<${Txt} x=${Math.min(Math.max(X(pk) - b / 2, 46), W - 46)} y=${H - y(m) - 8} size="14" fill=${INK} w="700">${m < 1 ? m.toFixed(1) : r0(m)} mm an hour<//>`}`; }}<//>`;
+    ${m >= 0.3 && html`<${Txt} x=${clear(X(pk) - b / 2, 46)} y=${H - y(m) - 8} size="14" fill=${INK} w="700">${m < 1 ? m.toFixed(1) : r0(m)} mm an hour<//>`}`; }}<//>`;
 }
 const Shine = ({ v, W }) => { const s = v.h.s.map((q, i) => (i ? q : null)), m = Math.max(300, ...s.filter(ok));
   return html`<${Chart} v=${v} W=${W} height=${86} label="Sun strength for the next 48 hours">${(X, H) => s.map((q, i) => (q > 3 ? html`<rect x=${X(i) - X(1)} y=${H - (q / m) * H} width=${X(1) + 0.4} height=${(q / m) * H} fill="#E9A92F" />` : null))}<//>`; };
