@@ -31,13 +31,14 @@ function Ring({ x }) {
 const temps = l => { const t = l.map(x => x.t), lo = Math.min(...t), hi = Math.max(...t); return hi <= 6 ? `up to ${hi.toFixed(1).replace('-', '−')}°` : r0(lo) === r0(hi) ? `${r0(hi)}°` : `${r0(lo)} to ${r0(hi)}°`; };
 const winds = (l, good) => { const w = Math.max(...l.map(x => x.w)), g = Math.max(...l.map(x => x.g)); return good ? `up to ${r0(w)} km/h` : w >= RIDE.wind ? `${r0(w)} km/h` : `gusts ${r0(g)}`; };
 const ROWS = [['Road', 'dry', (l, good, start) => (!good ? 'Wet' : l[0].h > start ? `Dry from ${hhmm(l[0].h)}` : 'Dry')], ['Temp', 'warm', temps], ['Wind', 'calm', winds]];
+const HILLS = ['Hills', 'high', l => temps(l.map(x => ({ t: x.hill })))];
 function Strip({ d, W }) {
-  const L = 50, X = t => L + ((t - d.start) / (d.set - d.start)) * (W - L), wide = s => s.length * 7.1, top = d.best ? 29 : 0, H = top + 87, b = d.best;
+  const L = 50, X = t => L + ((t - d.start) / (d.set - d.start)) * (W - L), wide = s => s.length * 7.1, top = d.best ? 29 : 0, rows = d.hours.every(x => Number.isFinite(x.hill)) ? [...ROWS, HILLS] : ROWS, H = top + rows.length * 29, b = d.best;
   const ride = b && (wide(length(b.q)) + 8 < X(b.to) - X(b.from) ? (wide(`${hhmm(b.from)} to ${hhmm(b.to)}`) + 8 < X(b.to) - X(b.from) ? `${hhmm(b.from)} to ${hhmm(b.to)}` : length(b.q)) : '');
   const now = d.name === 'Today' && d.start > d.rise, ticks = Array.from({ length: 7 }, (_, i) => (i + 1) * 3).filter(h => X(h) > L + 52 && X(h) < W - 52).filter((h, i, all) => all.length < 2 || X(all[1]) - X(all[0]) > 26 || i % 2 === 0);
-  return html`<svg width=${W} height=${H + 22} viewBox=${`0 0 ${W} ${H + 22}`} role="img" aria-label="Road, temperature and wind until sunset. Green hours meet your rule." style="display:block;overflow:visible">
+  return html`<svg width=${W} height=${H + 22} viewBox=${`0 0 ${W} ${H + 22}`} role="img" aria-label="Road, temperature and wind until sunset, and the temperature on the hills. Green hours meet your rule." style="display:block;overflow:visible">
     ${b && html`<${Txt} x="0" y="18" size="14" a="start" w="700" fill=${INK}>Ride<//><rect x=${X(b.from)} y="0" width=${X(b.to) - X(b.from)} height="25" rx="5" fill=${INK} />${ride && html`<${Txt} x=${(X(b.from) + X(b.to)) / 2} y="17" w="700" fill="#fff">${ride}<//>`}`}
-    ${ROWS.map(([name, key, say], k) => { const y = top + k * 29, runs = [];
+    ${rows.map(([name, key, say], k) => { const y = top + k * 29, runs = [];
       for (const x of d.hours) { const l = runs.at(-1); if (l && l[0][key] === x[key]) l.push(x); else runs.push([x]); }
       return html`<${Txt} x="0" y=${y + 18} size="14" a="start" w="600" fill=${INK}>${name}<//>${runs.map(l => { const good = l[0][key], x0 = X(Math.max(l[0].h, d.start)), w = Math.max(1, X(Math.min(l.at(-1).h + 1, d.set)) - x0 - 2);
         const full = l.some(x => !Number.isFinite(x.t) || !Number.isFinite(x.w) || !Number.isFinite(x.g)) ? '–' : say(l, good, d.start), text = [full, full.replace(/ from.*/, ''), full.replace(/up to | km\/h/g, '')].find(s => wide(s) + 4 <= w);
@@ -79,6 +80,6 @@ export function Cycling({ v, children }) {
       ${!d.over && html`<${Strip} d=${d} W=${W} />`}${d.valley && html`<div class="neckar"><div><strong>${d.valley.title}</strong><span>${d.valley.text}</span></div><${Valley} way=${d.valley.way} /></div>`}</section>`)}
     <section class="mist"><h2>Each extra degree adds 15 min</h2><${Scale} days=${v.days} W=${W} /><p class="tiny">Red lines are each day’s warmest daylight hour. The ride length uses the average temperature on the way.</p>
       <p class="tiny">In the ring, the thick arrow is wind (limit 20 km/h) and the thin one is gusts (limit 40 km/h). An arrow past the ring is too strong. Any rain in the 12 hours before counts as a wet road.</p>
-      <p class="tiny">Neckar valley means Heidelberg to Neckarsteinach. The forecast does not see the valley’s own wind, which can blow out of the valley on clear mornings.</p>${children}</section>
+      <p class="tiny">Hills shows the temperature at 450 m. At 5° or less the ride still counts, but stay in the valley. Neckar valley means Heidelberg to Neckarsteinach. The forecast does not see the valley’s own wind, which can blow out of the valley on clear mornings.</p>${children}</section>
   </main>`;
 }

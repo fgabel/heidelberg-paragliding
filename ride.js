@@ -1,5 +1,5 @@
 // Road cycling rules: dry road, warm enough, not too windy, daylight. Times are hours of the day, so 14.25 is 14:15.
-export const RIDE = { warm: 5, allDay: 18, wind: 20, gust: 40, dryHours: 12 };
+export const RIDE = { warm: 5, hills: 5, ice: 1, allDay: 18, wind: 20, gust: 40, dryHours: 12 };
 const ok = Number.isFinite, RAIN = 0.1; // mm in an hour; the smallest amount the forecast reports
 export const hhmm = t => `${String(Math.floor(t)).padStart(2, '0')}:${String(Math.round((t % 1) * 60)).padStart(2, '0')}`;
 export const length = q => [q >= 4 && `${Math.floor(q / 4)} h`, q % 4 && `${(q % 4) * 15} min`].filter(Boolean).join(' ');
@@ -10,18 +10,29 @@ const weekday = date => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', week
 export const allowed = t => (!(t > RIDE.warm) ? 0 : t > RIDE.allDay ? Infinity : 4 + Math.floor(t - RIDE.warm + 1e-9));
 export const windOk = (w, g) => ok(w) && ok(g) && w < RIDE.wind && g < RIDE.gust;
 
+// Coldest hour on the hills during that part of the ride, at 450 m. Frost there in the 12 hours before means ice in the shade.
+function hillCheck(on) {
+  const t = on.map(x => x.hill);
+  if (!t.length || !t.every(ok)) return { note: ' The hill temperature is missing, so check it before you climb.' };
+  const min = Math.min(...t);
+  return min > RIDE.hills ? { note: on.some(x => x.frost) ? ' Watch for ice in the shade up there.' : '' } : { cold: `${min.toFixed(1).replace('-', '−')}°` };
+}
+
 // The Neckar valley from Heidelberg to Neckarsteinach: direction of travel into the Odenwald and km, per stretch (river course from OpenStreetMap).
 const NECKAR = [[89, 3.4], [132, 3.2], [71, 3.1]], KM = NECKAR.reduce((s, [, km]) => s + km, 0);
 export const tailwindInto = (w, d) => NECKAR.reduce((s, [way, km]) => s + w * Math.cos(((d + 180 - way) * Math.PI) / 180) * km, 0) / KM;
 // Into the Odenwald you are in the valley during the first hour, out of it during the last. Below 3 km/h it makes no difference.
-export function neckar(first, last, ride) {
+// The hills are the other part of the loop. They must be above 5° as well, or the advice is to stay in the valley.
+export function neckar(first, last, ride, on = []) {
   if (![first?.w, first?.d, last?.w, last?.d].every(ok)) return null;
   const into = tailwindInto(first.w, first.d), out = -tailwindInto(last.w, last.d), kmh = v => `about ${Math.round(v)} km/h`, at = x => `at ${hhmm(x.h)}`;
-  if (Math.max(into, out) < 3) return { way: null, title: 'Neckar valley: either way', text: `Hardly any tailwind ${ride ? 'in either direction' : at(first)}.` };
+  if (Math.max(into, out) < 3 && ride) { const h = hillCheck(on); return h.cold ? { way: 'both', title: 'Stay in the Neckar valley', text: `Only ${h.cold} on the hills. Hardly any wind in the valley.` } : { way: null, title: 'Neckar valley: either way', text: `Hardly any tailwind in either direction.${h.note}` }; }
+  if (Math.max(into, out) < 3) return { way: null, title: 'Neckar valley: either way', text: `Hardly any tailwind ${at(first)}.` };
   if (into >= 3 && out >= 3) return { way: 'both', title: 'Neckar valley: there and back', text: `The wind turns for you. Tailwind of ${kmh(into)} going in ${at(first)} and ${kmh(out)} coming out ${at(last)}.` };
-  const way = into > out ? 'into' : 'out';
+  const way = into > out ? 'into' : 'out', hills = ride ? hillCheck(on.length > 1 ? (way === 'into' ? on.slice(1) : on.slice(0, -1)) : on) : null;
+  if (hills?.cold) return { way: 'both', title: 'Stay in the Neckar valley', text: `Only ${hills.cold} on the hills. ${way === 'into' ? `Tailwind of ${kmh(into)} going in ${at(first)}, headwind coming back.` : `Headwind going in, tailwind of ${kmh(out)} coming back ${at(last)}.`}` };
   return { way, title: `Neckar valley: ${way === 'into' ? 'into' : 'out of'} the Odenwald`, text: !ride ? `Tailwind of ${kmh(Math.max(into, out))} ${at(first)}.`
-    : way === 'into' ? `Tailwind of ${kmh(into)} ${at(first)}. Start in the valley and come home over the hills.` : `Tailwind of ${kmh(out)} ${at(last)}. Start over the hills and come home through the valley.` };
+    : way === 'into' ? `Tailwind of ${kmh(into)} ${at(first)}. Start in the valley and come home over the hills.${hills.note}` : `Tailwind of ${kmh(out)} ${at(last)}. Start over the hills and come home through the valley.${hills.note}` };
 }
 
 // One day. A forecast value for 14:00 holds until 15:00, except rain, which is the sum of the hour before.
@@ -32,7 +43,7 @@ export function judgeRide(data, date, now = null) {
   const rain = h => r[b + h], wetAt = h => !(ok(rain(h)) && rain(h) < RAIN); // unknown counts as wet
   const hours = Array.from({ length: 24 }, (_, h) => {
     let dry = !wetAt(h + 1); for (let k = 0; k < RIDE.dryHours; k++) if (wetAt(h - k)) dry = false;
-    return { h, t: t[b + h], w: w[b + h], g: g[b + h], d: d[b + h], dry, warm: t[b + h] > RIDE.warm, calm: windOk(w[b + h], g[b + h]) };
+    return { h, t: t[b + h], w: w[b + h], g: g[b + h], d: d[b + h], hill: data.hill?.[b + h], high: data.hill?.[b + h] > RIDE.hills, frost: (data.hill ?? []).slice(Math.max(0, b + h - 12), b + h + 1).some(x => ok(x) && x <= RIDE.ice), dry, warm: t[b + h] > RIDE.warm, calm: windOk(w[b + h], g[b + h]) };
   });
   const day = { date, rise, set, start, hours: hours.slice(Math.floor(start), Math.ceil(set)), best: null, over: start >= set };
   if (day.over) return { ...day, hours: [], wind: null, top: null, why: `The sun set at ${hhmm(set)}.` };
@@ -59,7 +70,7 @@ export function judgeRide(data, date, now = null) {
     day.wind = windiest(on);
     const tip = next && next.h < set && !next.dry && ok(rain(next.h + 1)) ? `${kind([next.h + 1])} from ${hhmm(next.h)}.` : next && next.h < set && !next.calm ? `Be back before ${next.w >= RIDE.wind ? 'the wind passes 20' : 'gusts reach 40'} km/h.`
       : '';
-    return { ...day, valley: neckar(on[0], on.at(-1), true), why: `${hhmm(from)} to ${hhmm(to)}.${tip ? ` ${tip}` : none}` };
+    return { ...day, valley: neckar(on[0], on.at(-1), true, on), why: `${hhmm(from)} to ${hhmm(to)}.${tip ? ` ${tip}` : none}` };
   }
   if (!dry.length) {
     const wet = Array.from({ length: 24 + 12 }, (_, i) => i - 12).filter(h => rain(h) >= RAIN), past = wet.filter(h => h <= Math.ceil(start) && h > start - 13), next = wet.filter(h => h > Math.ceil(start) && h <= Math.ceil(set));

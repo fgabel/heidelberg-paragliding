@@ -66,3 +66,12 @@ test('out of the valley uses the wind at the end of the ride', () => {
   const d = day(data({ t: 12, d: 7 }, range(1, 9, 23, { d: 90 }))); assert.equal(d.valley.way, 'out'); assert.match(d.valley.text, /come home through the valley/);
   assert.doesNotMatch(d.why, /tailwind/);
 });
+test('hills must be above 5° too, or the advice is to stay in the valley', () => {
+  const run = (hill, o = {}, at = {}) => { const d = data({ t: 12, d: 270, w: 12, ...o }, at); d.hill = typeof hill === 'function' ? d.time.map((_, i) => hill(i % 24)) : hill; return day(d); }, flat = v => data().time.map(() => v);
+  const warm = run(flat(5.1)); assert.equal(warm.valley.way, 'into'); assert.match(warm.valley.text, /home over the hills\.$/);
+  const cold = run(flat(5)); assert.equal(cold.valley.title, 'Stay in the Neckar valley'); assert.match(cold.valley.text, /Only 5\.0° on the hills\. Tailwind.*going in/);
+  assert.deepEqual([cold.best.q, cold.best.from], [warm.best.q, warm.best.from]); // the ride itself still counts
+  assert.match(run(flat(2), { d: 90 }).valley.text, /Headwind going in, tailwind.*coming back/); assert.match(run(flat(-2), { w: 2 }).valley.text, /Only −2\.0° on the hills\. Hardly any wind/);
+  assert.match(run(h => (h < 5 ? 0 : 7)).valley.text, /ice in the shade/);
+  for (const gap of [null, undefined, flat(null)]) assert.match(run(gap).valley.text, /hill temperature is missing/);
+});

@@ -1,5 +1,5 @@
 // Keeps the app itself available offline. Forecasts are saved separately by forecast.js.
-const CACHE = 'app-v8';
+const CACHE = 'app-v9';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'rules.js', 'forecast.js', 'terrain.js', 'windmap.js', 'weather.js', 'valley.js', 'usual.js', 'ride.js', 'cycling.js', 'vendor/preact-htm.js', 'manifest.webmanifest',
   'fonts/figtree-latin-400-normal.woff2', 'fonts/figtree-latin-600-normal.woff2', 'fonts/figtree-latin-700-normal.woff2',
   'fonts/barlow-latin-400-normal.woff2', 'fonts/barlow-latin-600-normal.woff2', 'fonts/barlow-latin-700-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2',

@@ -176,7 +176,7 @@ function App() {
   };
   useEffect(() => {
     const go = () => { setRoute(readRoute()); scrollTo(0, 0); };
-    const wake = () => { if (document.hidden) return; setClock(nowInBerlin()); if (Date.now() - Math.min(cached()?.fetched ?? 0, cachedWeather()?.fetched ?? 0) > HOUR) update(); };
+    const wake = () => { if (document.hidden) return; setClock(nowInBerlin()); if (cachedWeather()?.hill === undefined || Date.now() - Math.min(cached()?.fetched ?? 0, cachedWeather()?.fetched ?? 0) > HOUR) update(); };
     addEventListener('hashchange', go); addEventListener('online', wake); document.addEventListener('visibilitychange', wake);
     const t = setInterval(wake, 10 * 60e3), tick = setInterval(() => { if (!document.hidden) setClock(nowInBerlin()); }, 60e3); wake();
     return () => { removeEventListener('hashchange', go); removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); clearInterval(t); clearInterval(tick); };

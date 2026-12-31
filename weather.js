@@ -3,6 +3,7 @@ import { USUAL_HIGH } from './usual.js';
 import { compass, angleOff } from './rules.js';
 
 const PLACE = 'latitude=49.41&longitude=8.69&timezone=Europe%2FBerlin';
+const HILLS = 'latitude=49.45&longitude=8.78&elevation=450&timezone=Europe%2FBerlin'; // Odenwald climbs above the Neckar valley
 const CACHE = 'weather-v1';
 const HOURLY = { t: 'temperature_2m', f: 'apparent_temperature', r: 'precipitation', p: 'precipitation_probability', c: 'weather_code', w: 'wind_speed_10m', g: 'wind_gusts_10m', d: 'wind_direction_10m', s: 'shortwave_radiation' };
 const DAILY = { hi: 'temperature_2m_max', lo: 'temperature_2m_min', rise: 'sunrise', set: 'sunset', sun: 'sunshine_duration', light: 'daylight_duration', r: 'precipitation_sum' };
@@ -22,14 +23,16 @@ async function get(u, as = 'json') {
 export async function loadWeather() {
   // Only the forecast is needed. Air and solar data are extras, so the page still works when one of them is down.
   const extra = p => p.catch(() => null);
-  const [main, air, kp, spots] = await Promise.all([
+  const [main, air, kp, spots, top450] = await Promise.all([
     get(`https://api.open-meteo.com/v1/forecast?${PLACE}&models=icon_seamless&forecast_days=8&past_days=1&current=${[HOURLY.t, HOURLY.f, HOURLY.c, HOURLY.w, HOURLY.g, HOURLY.d]}&hourly=${Object.values(HOURLY)}&daily=${Object.values(DAILY)}`),
     extra(get(`https://air-quality-api.open-meteo.com/v1/air-quality?${PLACE}&forecast_days=4&hourly=european_aqi,uv_index,${Object.values(POLLEN)}`)),
     extra(get('https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json')),
     extra(get('https://services.swpc.noaa.gov/text/daily-solar-indices.txt', 'text')),
+    extra(get(`https://api.open-meteo.com/v1/forecast?${HILLS}&models=icon_seamless&forecast_days=8&past_days=1&hourly=${HOURLY.t}`)),
   ]);
   const last = spots?.trim().split('\n').at(-1).trim().split(/\s+/);
   const data = { fetched: Date.now(), time: main.hourly.time, h: pick(main.hourly, HOURLY), date: main.daily.time, day: pick(main.daily, DAILY), current: { time: main.current.time, ...pick(main.current, HOURLY) },
+    hill: top450 && main.hourly.time.map(t => top450.hourly.temperature_2m[top450.hourly.time.indexOf(t)] ?? null),
     air: air && { time: air.hourly.time, aqi: air.hourly.european_aqi, uv: air.hourly.uv_index, pollen: pick(air.hourly, POLLEN) },
     kp: Array.isArray(kp) ? kp.filter(k => k.time_tag >= new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 19)).map(k => [k.time_tag, +k.kp]) : null,
     sunspots: last && /^\d{4}$/.test(last[0]) && +last[4] >= 0 ? +last[4] : null };
