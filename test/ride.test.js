@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allowed, judgeRide, rideView, windOk, length } from '../ride.js';
+import { tailwindInto, neckar, allowed, judgeRide, rideView, windOk, length } from '../ride.js';
 
 const DATES = ['2026-04-15', '2026-04-16', '2026-04-17', '2026-04-18', '2026-04-19'];
 // Five flat days, sunrise 06:30, sunset 20:15. at = { 'day hour': { r, t, w, g } } changes single hours.
@@ -52,4 +52,17 @@ test('the title names the longest ride', () => {
   const v = rideView(data({ t: 10 }, range(2, 0, 23, { t: 21 })), { date: DATES[1], hour: 8, minute: 0 });
   assert.equal(v.title, 'Ride all day on Friday'); assert.match(v.sub, /Today and Saturday work too/);
   assert.equal(rideView(data(), { date: '2026-08-01', hour: 8, minute: 0 }), null); assert.equal(rideView(null, { date: DATES[1], hour: 8, minute: 0 }), null);
+});
+test('Neckar valley: west wind sends you into the Odenwald, east wind out of it', () => {
+  const x = (h, w, d) => ({ h, w, d }), way = (d, w = 15) => neckar(x(10, w, d), x(12, w, d), true).way;
+  assert.deepEqual([270, 300, 240].map(d => way(d)), ['into', 'into', 'into']); assert.deepEqual([90, 120, 60].map(d => way(d)), ['out', 'out', 'out']);
+  assert.equal(way(270, 2), null); assert.equal(way(7), null); assert.equal(way(187), null); // calm, or straight across the valley
+  assert.ok(tailwindInto(10, 277) > 8.5 && tailwindInto(10, 277) <= 10); assert.ok(tailwindInto(10, 97) < -8.5);
+  const turn = neckar(x(9, 12, 270), x(15, 12, 90), true); assert.equal(turn.way, 'both'); assert.match(turn.text, /going in at 09:00.*coming out at 15:00/);
+  assert.match(neckar(x(9, 12, 270), x(9, 12, 270), false).text, /^Tailwind of about 11 km\/h at 09:00\.$/);
+  assert.equal(neckar(null, null, false), null); assert.equal(neckar({ h: 9, w: 10 }, x(9, 5, 90), true), null);
+});
+test('out of the valley uses the wind at the end of the ride', () => {
+  const d = day(data({ t: 12, d: 7 }, range(1, 9, 23, { d: 90 }))); assert.equal(d.valley.way, 'out'); assert.match(d.valley.text, /come home through the valley/);
+  assert.doesNotMatch(d.why, /tailwind/);
 });

@@ -61,6 +61,14 @@ function Scale({ days, W }) {
   </svg>`;
 }
 
+// The valley's course from Heidelberg (left) to Neckarsteinach (right), with an arrow the way to ride.
+const COURSE = [[8, 24], [37, 24], [58, 42], [83, 33]];
+function Valley({ way }) {
+  const head = ([x, y], [px, py]) => `translate(${x} ${y}) rotate(${(Math.atan2(y - py, x - px) * 180) / Math.PI})`, tips = [[COURSE[3], COURSE[2], 'into'], [COURSE[0], COURSE[1], 'out']].filter(t => way === t[2] || way === 'both');
+  return html`<svg width="92" height="62" viewBox="0 0 92 62" aria-hidden="true" style="display:block;flex:none;overflow:visible"><path d=${`M${COURSE.map(p => p.join(' ')).join('L')}`} fill="none" stroke=${way ? GO : '#8FA3AB'} stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+    ${tips.map(([p, q]) => html`<path transform=${head(p, q)} d="M9 0L-5 -9V9Z" fill=${GO} />`)}<${Txt} x="0" y="11" size="12" a="start">Heidelberg<//><${Txt} x="92" y="60" size="12" a="end">Odenwald<//></svg>`;
+}
+
 export function Cycling({ v, children }) {
   const W = useWidth() - 32, { clock } = v;
   return html`<main class="valley cycling">
@@ -68,8 +76,9 @@ export function Cycling({ v, children }) {
     ${v.days.map((d, i) => html`<section key=${d.date} class=${i === 1 ? 'mist' : ''}><div class="ride"><div><div><strong>${d.name}</strong> <span class="tiny">${fmt(d.date, { day: 'numeric', month: 'long' })}</span></div>
       <h2 class=${d.best ? 'yes' : ''}>${d.best ? (d.best.allDay ? 'All day' : length(d.best.q)) : 'No ride'}</h2><p>${d.why}</p></div>
       ${d.wind && html`<div class="ring"><${Ring} x=${d.wind} /><strong>${r0(d.wind.w)} km/h</strong><span>Gusts ${r0(d.wind.g)}</span><span>at ${hhmm(d.wind.h)}</span></div>`}</div>
-      ${!d.over && html`<${Strip} d=${d} W=${W} />`}</section>`)}
+      ${!d.over && html`<${Strip} d=${d} W=${W} />`}${d.valley && html`<div class="neckar"><div><strong>${d.valley.title}</strong><span>${d.valley.text}</span></div><${Valley} way=${d.valley.way} /></div>`}</section>`)}
     <section class="mist"><h2>Each extra degree adds 15 min</h2><${Scale} days=${v.days} W=${W} /><p class="tiny">Red lines are each day’s warmest daylight hour. The ride length uses the average temperature on the way.</p>
-      <p class="tiny">In the ring, the thick arrow is wind (limit 20 km/h) and the thin one is gusts (limit 40 km/h). An arrow past the ring is too strong. Any rain in the 12 hours before counts as a wet road.</p>${children}</section>
+      <p class="tiny">In the ring, the thick arrow is wind (limit 20 km/h) and the thin one is gusts (limit 40 km/h). An arrow past the ring is too strong. Any rain in the 12 hours before counts as a wet road.</p>
+      <p class="tiny">Neckar valley means Heidelberg to Neckarsteinach. The forecast does not see the valley’s own wind, which can blow out of the valley on clear mornings.</p>${children}</section>
   </main>`;
 }

@@ -86,3 +86,4 @@ a.pill{display:grid;place-items:center;text-decoration:none}
 .cycling header{height:calc(300px + env(safe-area-inset-top))}.cycling .hero h1{font-size:32px;line-height:1.08;letter-spacing:0;margin:6px 0 8px;text-wrap:balance}.cycling .hero p{font-size:17px;line-height:1.35}
 .ride{display:flex;justify-content:space-between;gap:12px}.ride>div:first-child{display:flex;flex-direction:column;gap:6px;min-width:0}.ride h2{font-size:34px;line-height:1}.ride .yes{color:var(--go)}
 .ring{flex:none;width:92px;display:flex;flex-direction:column;align-items:center;font-size:13px;line-height:1.3;color:#4B626B}.ring strong{color:#2467B3}
+.neckar{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #CBD6DA;padding-top:14px}.neckar>div{display:flex;flex-direction:column;gap:3px;min-width:0}.neckar span{font-size:15px}

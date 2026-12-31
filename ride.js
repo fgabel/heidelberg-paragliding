@@ -1,6 +1,4 @@
 // Road cycling rules: dry road, warm enough, not too windy, daylight. Times are hours of the day, so 14.25 is 14:15.
-import { from as windFrom } from './weather.js';
-
 export const RIDE = { warm: 5, allDay: 18, wind: 20, gust: 40, dryHours: 12 };
 const ok = Number.isFinite, RAIN = 0.1; // mm in an hour; the smallest amount the forecast reports
 export const hhmm = t => `${String(Math.floor(t)).padStart(2, '0')}:${String(Math.round((t % 1) * 60)).padStart(2, '0')}`;
@@ -11,6 +9,20 @@ const weekday = date => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', week
 // Quarter hours of riding for an average temperature: 1 hour above 5°, 15 minutes more per full degree, no limit above 18°.
 export const allowed = t => (!(t > RIDE.warm) ? 0 : t > RIDE.allDay ? Infinity : 4 + Math.floor(t - RIDE.warm + 1e-9));
 export const windOk = (w, g) => ok(w) && ok(g) && w < RIDE.wind && g < RIDE.gust;
+
+// The Neckar valley from Heidelberg to Neckarsteinach: direction of travel into the Odenwald and km, per stretch (river course from OpenStreetMap).
+const NECKAR = [[89, 3.4], [132, 3.2], [71, 3.1]], KM = NECKAR.reduce((s, [, km]) => s + km, 0);
+export const tailwindInto = (w, d) => NECKAR.reduce((s, [way, km]) => s + w * Math.cos(((d + 180 - way) * Math.PI) / 180) * km, 0) / KM;
+// Into the Odenwald you are in the valley during the first hour, out of it during the last. Below 3 km/h it makes no difference.
+export function neckar(first, last, ride) {
+  if (![first?.w, first?.d, last?.w, last?.d].every(ok)) return null;
+  const into = tailwindInto(first.w, first.d), out = -tailwindInto(last.w, last.d), kmh = v => `about ${Math.round(v)} km/h`, at = x => `at ${hhmm(x.h)}`;
+  if (Math.max(into, out) < 3) return { way: null, title: 'Neckar valley: either way', text: `Hardly any tailwind ${ride ? 'in either direction' : at(first)}.` };
+  if (into >= 3 && out >= 3) return { way: 'both', title: 'Neckar valley: there and back', text: `The wind turns for you. Tailwind of ${kmh(into)} going in ${at(first)} and ${kmh(out)} coming out ${at(last)}.` };
+  const way = into > out ? 'into' : 'out';
+  return { way, title: `Neckar valley: ${way === 'into' ? 'into' : 'out of'} the Odenwald`, text: !ride ? `Tailwind of ${kmh(Math.max(into, out))} ${at(first)}.`
+    : way === 'into' ? `Tailwind of ${kmh(into)} ${at(first)}. Start in the valley and come home over the hills.` : `Tailwind of ${kmh(out)} ${at(last)}. Start over the hills and come home through the valley.` };
+}
 
 // One day. A forecast value for 14:00 holds until 15:00, except rain, which is the sum of the hour before.
 export function judgeRide(data, date, now = null) {
@@ -43,11 +55,11 @@ export function judgeRide(data, date, now = null) {
   const dry = known.filter(x => x.dry), good = dry.filter(x => x.warm);
   const kind = list => (list.some(h => (c[b + h] >= 71 && c[b + h] <= 77) || c[b + h] === 85 || c[b + h] === 86) ? 'Snow' : Math.max(...list.map(rain)) < 0.5 ? 'Drizzle' : 'Rain');
   if (day.best) {
-    const { from, to, on } = day.best, next = hours[Math.ceil(to)], mid = on[Math.floor(on.length / 2)];
+    const { from, to, on } = day.best, next = hours[Math.ceil(to)], none = day.best.m < 5 ? ' Hardly any wind.' : '';
     day.wind = windiest(on);
     const tip = next && next.h < set && !next.dry && ok(rain(next.h + 1)) ? `${kind([next.h + 1])} from ${hhmm(next.h)}.` : next && next.h < set && !next.calm ? `Be back before ${next.w >= RIDE.wind ? 'the wind passes 20' : 'gusts reach 40'} km/h.`
-      : day.best.m >= 5 ? `Head out ${windFrom(mid.d)} for a tailwind home.` : 'Hardly any wind.';
-    return { ...day, why: `${hhmm(from)} to ${hhmm(to)}. ${tip}` };
+      : '';
+    return { ...day, valley: neckar(on[0], on.at(-1), true), why: `${hhmm(from)} to ${hhmm(to)}.${tip ? ` ${tip}` : none}` };
   }
   if (!dry.length) {
     const wet = Array.from({ length: 24 + 12 }, (_, i) => i - 12).filter(h => rain(h) >= RAIN), past = wet.filter(h => h <= Math.ceil(start) && h > start - 13), next = wet.filter(h => h > Math.ceil(start) && h <= Math.ceil(set));
@@ -72,7 +84,7 @@ export function rideView(data, clock) {
   if (!data?.time || !data?.date) return null;
   const n = data.date.indexOf(clock.date), now = clock.hour + clock.minute / 60;
   if (n < 0) return null;
-  const days = data.date.slice(n, n + 3).map((date, i) => { const j = judgeRide(data, date, i ? null : now); return j && { ...j, name: i ? weekday(date) : 'Today' }; }).filter(Boolean);
+  const days = data.date.slice(n, n + 3).map((date, i) => { const j = judgeRide(data, date, i ? null : now); return j && { ...j, valley: j.valley ?? neckar(j.wind, j.wind, false), name: i ? weekday(date) : 'Today' }; }).filter(Boolean);
   if (!days.length) return null;
   const b = data.time.indexOf(`${clock.date}T00:00`), wet = Array.from({ length: RIDE.dryHours }, (_, k) => data.h.r[b + clock.hour - k]).some(x => x >= RAIN);
   const on = d => (d.name === 'Today' ? 'today' : `on ${d.name}`), rides = days.filter(d => d.best), best = rides.reduce((a, d) => (!a || d.best.q > a.best.q ? d : a), null);
