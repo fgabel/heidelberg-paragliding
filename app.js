@@ -38,28 +38,35 @@ function Week({ days, verdicts, limits, open, setOpen }) {
       const v = verdicts[k][i], sub = v.level === 2 ? span(v.window) : v.reasons[0];
       return html`<button class=${`cell l${v.level}`} aria-label=${`${NAMES[k]}, ${long(d.date)}: ${WORDS[v.level]}, ${sub}`} onClick=${() => { location.hash = `#/day/${k}/${d.date}`; }}><b><${Dial} k=${k} h=${d.spots[k][d.hours.indexOf(v.best)]} L=${limits[k]} size=${36} />${WORDS[v.level]}</b><span>${sub}</span></button>`;
     })}${open === d.date && html`<${DayMap} key=${d.date} day=${d} best=${Object.fromEntries(KEYS.map(k => [k, verdicts[k][i]]))} limits=${limits} />`}`)}</div>
-    <div class="small">Arrow: wind at the best hour. If its tail sticks out of the ring, the wind is too strong for your limits. Green is the allowed direction, amber is Maybe.</div>
+    <div class="small">At the best hour, the thick blue arrow is wind and the thin dark one is gusts, pointing where the wind blows. Past the ring means over your limit. Green is the allowed direction, amber is Maybe.</div>
     <div class="small">Tap a date for its wind map, or a verdict for the details. Full daylight hours only. Go needs two good hours in a row. This helps you plan; the decision at launch stays yours.</div>`;
 }
 
-// Wind dial. The ring is the pilot's limit: the arrow flies to the centre, and its tail sticks out past the ring when the wind is too strong.
-// Green is the allowed direction, amber counts as Maybe. The ground handling field takes wind from any side.
+// Wind dial. Both arrows start in the centre and point where the wind blows to: thick blue is wind, thin dark is gusts.
+// The ring is the pilot's limit for each, so an arrow that passes it is too strong. Green is the allowed direction, amber counts as Maybe;
+// both are drawn on the downwind side, where a good arrow ends up. The ground handling field takes wind from any side.
 const arc = (c, t) => { const p = a => [20 * Math.sin(a * Math.PI / 180), -20 * Math.cos(a * Math.PI / 180)].map(x => x.toFixed(1)).join(' '); return `M0 0L${p(c - t)}A20 20 0 0 1 ${p(c + t)}Z`; };
 function Dial({ k, h, L, size, label }) {
-  const dir = h ? windDir(h) : null, s = strength(k, h, L), len = s === null ? 0 : Math.max(8, Math.min(1.65, s) * 20);
-  return html`<svg class="dialsvg" width=${size} height=${size} viewBox="-34 -34 68 68" fill="none" role=${label ? 'img' : null} aria-label=${label} aria-hidden=${label ? null : 'true'}>
+  const dir = h ? windDir(h) : null, ok = Number.isFinite(dir);
+  const reach = (v, limit) => Math.max(9, Math.min(1.4, v / limit) * 20);
+  const wind = n => `M-2.6 0V${8 - n}H-7L0 ${-n}L7 ${8 - n}H2.6V0Z`, gust = n => `M0 0V${-n}M-4 ${4.5 - n}L0 ${-n}L4 ${4.5 - n}`;
+  return html`<svg class="dialsvg" width=${size} height=${size} viewBox="-26 -26 52 52" fill="none" role=${label ? 'img' : null} aria-label=${label} aria-hidden=${label ? null : 'true'}>
     <circle r="20" fill=${k === 'GH' ? '#8FD0B8' : '#fff'} />
-    ${k !== 'GH' && html`<path d=${arc(LAUNCH_DIR[k], L.tol + 15)} fill="#FFD778" /><path d=${arc(LAUNCH_DIR[k], L.tol)} fill="#5DB897" />`}
+    ${k !== 'GH' && html`<path d=${arc(LAUNCH_DIR[k] + 180, L.tol + 15)} fill="#FFD778" /><path d=${arc(LAUNCH_DIR[k] + 180, L.tol)} fill="#5DB897" />`}
     <circle r="20" stroke="#14252E" stroke-width="2" />
-    ${s !== null && Number.isFinite(dir) && html`<path transform=${`rotate(${dir})`} d=${`M0 ${-len}V-1M-6 -8L0 -1L6 -8`} stroke="#14252E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />`}
+    ${ok && html`<g transform=${`rotate(${dir + 180})`}>
+      ${Number.isFinite(h.w) && html`<path d=${wind(reach(h.w, L.wind))} fill="#2467B3" />`}
+      ${Number.isFinite(h.g) && html`<path d=${gust(reach(h.g, L.gust))} stroke="#14252E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />`}
+    </g>`}
   </svg>`;
 }
 function WindNote({ k, h, hour, L }) {
   const dir = windDir(h), s = strength(k, h, L);
   if (!Number.isFinite(dir) || s === null) return null;
+  const over = [h.w > L.wind && 'wind', h.g > L.gust && 'gusts', k !== 'GH' && h.aw > L.aloft && 'wind aloft'].filter(Boolean);
   const off = k === 'GH' ? 0 : angleOff(dir, LAUNCH_DIR[k]);
-  return html`<div class="dial"><${Dial} k=${k} h=${h} L=${L} size=${128} label=${`Wind from ${compass(dir)}, ${dir} degrees, ${s > 1 ? 'over' : 'within'} your limits`} />
-    <div class="stack"><strong>Wind from ${compass(dir)} at ${hour}:00</strong><div>${k === 'GH' ? 'Any side can work. You want it soft and steady.' : off <= L.tol ? 'Straight up the launch.' : off <= L.tol + 15 ? 'Slightly cross. Expect turbulence in the clearing.' : 'Crosswind. Rotor is likely in the launch clearing.'}</div><div>${s > 1 ? 'Too strong for your limits.' : 'Strength is within your limits.'}</div></div></div>`;
+  return html`<div class="dial"><${Dial} k=${k} h=${h} L=${L} size=${112} label=${`Wind from ${compass(dir)}, ${dir} degrees, ${s > 1 ? 'over' : 'within'} your limits`} />
+    <div class="stack"><strong>Wind from ${compass(dir)} at ${hour}:00</strong><div>${k === 'GH' ? 'Any side can work. You want it soft and steady.' : off <= L.tol ? 'Straight up the launch.' : off <= L.tol + 15 ? 'Slightly cross. Expect turbulence in the clearing.' : 'Crosswind. Rotor is likely in the launch clearing.'}</div><div>${over.length ? `Over your limit: ${over.join(', ')}.` : 'Strength is within your limits.'}</div></div></div>`;
 }
 
 function Day({ k, days, index, verdicts, limits }) {

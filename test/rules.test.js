@@ -47,7 +47,7 @@ test('best hour is the calmest hour with the best verdict, inside the window', (
   assert.equal(day([bad, bad, bad, { ...bad, g: 60 }]).best, 11);
   assert.equal(day([good, good, good, good], 13).best, null); assert.equal(day([bad, bad, bad, bad], 12).best, 12);
 });
-test('arrow passes the ring exactly when a wind limit is exceeded', () => {
+test('strength is above 1 exactly when a wind limit is exceeded', () => {
   const L = DEFAULTS.OE;
   assert.equal(strength('OE', { ...good, g: 25 }, L), 1); assert.ok(strength('OE', { ...good, g: 26 }, L) > 1); assert.ok(strength('OE', { ...good, aw: 26 }, L) > 1);
   assert.ok(strength('GH', { ...soft, aw: 80 }, DEFAULTS.GH) < 1); assert.equal(strength('OE', { ...good, g: null }, L), null); assert.equal(strength('OE', undefined, L), null);
